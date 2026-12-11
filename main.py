@@ -5,6 +5,10 @@ from ai import AI
 
 CANVAS = 600
 MARGIN = 30
+HEURISTIC_CHOICES = {
+    "H1 (Line Patterns)": 1,
+    "H2 (5-Cell Window)": 2,
+}
 
 
 class App:
@@ -16,10 +20,13 @@ class App:
         top.pack(pady=5)
         self.difficulty = tk.StringVar(value="Medium")
         self.size = tk.IntVar(value=15)
+        self.heuristic = tk.StringVar(value="H1 (Line Patterns)")
         tk.Label(top, text="Difficulty:").pack(side="left")
         tk.OptionMenu(top, self.difficulty, "Easy", "Medium", "Hard").pack(side="left")
         tk.Label(top, text="  Board size:").pack(side="left")
         tk.OptionMenu(top, self.size, 9, 13, 15, 19).pack(side="left")
+        tk.Label(top, text="  Heuristic:").pack(side="left")
+        tk.OptionMenu(top, self.heuristic, *HEURISTIC_CHOICES.keys()).pack(side="left")
         tk.Button(top, text="New Game", command=self.new_game).pack(side="left", padx=10)
 
         self.status = tk.Label(root, font=("Helvetica", 12))
@@ -32,13 +39,14 @@ class App:
 
     def new_game(self):
         n = self.size.get()
+        h = HEURISTIC_CHOICES[self.heuristic.get()]
         self.board = Board(n)
-        self.ai = AI(self.difficulty.get())
+        self.ai = AI(self.difficulty.get(), heuristic=h)
         self.cell = (CANVAS - 2 * MARGIN) / (n - 1)    # distance between grid lines
         self.game_over = False
         self.human_turn = True
         self.draw_board()
-        self.status.config(text="Your turn (Black)")
+        self.status.config(text=f"Your turn (Black) | AI using H{h}")
 
     def pos(self, i):
         """Grid index -> pixel position."""
@@ -95,7 +103,9 @@ class App:
         elapsed = time.time() - start
         if self.play(x, y, 2):
             self.human_turn = True
-            self.status.config(text=f"Your turn (AI took {elapsed:.2f}s)")
+            self.status.config(
+                text=f"Your turn (H{self.ai.heuristic}: {self.ai.nodes} nodes, {elapsed:.2f}s)"
+            )
 
 
 if __name__ == "__main__":

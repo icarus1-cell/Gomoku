@@ -4,7 +4,8 @@ from game import DIRECTIONS
 
 WIN = 1_000_000
 
-# (stones in a row, open ends) -> score. A line with 0 open ends is dead, so it scores 0.
+# Heuristic 1: contiguous line-pattern scores -> score.
+# A line with 0 open ends is dead, so it scores 0.
 PATTERN_SCORES = {
     (4, 2): 10000,   # open four: can't be stopped
     (4, 1): 1000,    # closed four: must be blocked now
@@ -15,6 +16,12 @@ PATTERN_SCORES = {
     (1, 2): 10,
     (1, 1): 1,
 }
+
+# Heuristic 2: 5-cell sliding window threat scores (handles gapped threats like X X . X,
+# ignores blocked windows containing both players, and applies defensive weighting).
+WINDOW_AI_SCORES = {1: 2, 2: 25, 3: 400, 4: 6000, 5: 100000}
+WINDOW_OPP_SCORES = {1: 3, 2: 35, 3: 600, 4: 10000, 5: 100000}
+_WINDOWS_CACHE = {}
 
 # depth = how many moves ahead (plies), candidates = how many moves to try per turn,
 # pick_from = choose randomly among the top N moves (more = weaker, less predictable)
@@ -31,8 +38,8 @@ def pattern_score(count, open_ends):
     return PATTERN_SCORES.get((count, open_ends), 0)
 
 
-def evaluate(board, ai_player):
-    """Heuristic: (AI's line scores) minus (opponent's line scores)."""
+def evaluate_h1(board, ai_player):
+    """Heuristic 1: contiguous line-pattern evaluation. Scores each stone in each direction"""
     score = 0
     for x, y in board.moves:
         p = board.grid[x][y]
@@ -47,6 +54,64 @@ def evaluate(board, ai_player):
     return score
 
 
+# Backward-compatible alias
+evaluate = evaluate_h1
+
+
+def _get_windows(size):
+    """Precompute all valid 5-cell windows on a size x size board."""
+    windows = _WINDOWS_CACHE.get(size)
+    if windows is not None:
+        return windows
+    windows = []
+    for x in range(size):
+        for y in range(size):
+            for dx, dy in DIRECTIONS:
+                ex, ey = x + 4 * dx, y + 4 * dy
+                if 0 <= ex < size and 0 <= ey < size:
+                    windows.append((
+                        x, y,
+                        x + dx, y + dy,
+                        x + 2 * dx, y + 2 * dy,
+                        x + 3 * dx, y + 3 * dy,
+                        ex, ey,
+                    ))
+    _WINDOWS_CACHE[size] = windows
+    return windows
+
+
+def evaluate_h2(board, ai_player):
+    """Heuristic 2: 5-cell sliding window evaluation with defensive bias & centrality.
+    Detects gapped threats, skips blocked windows, and naturally
+    rewards central intersections that participate in more 5-cell windows."""
+    opp = 3 - ai_player
+    grid = board.grid
+    score = 0
+    for x0, y0, x1, y1, x2, y2, x3, y3, x4, y4 in _get_windows(board.size):
+        c0 = grid[x0][y0]
+        c1 = grid[x1][y1]
+        c2 = grid[x2][y2]
+        c3 = grid[x3][y3]
+        c4 = grid[x4][y4]
+        if not (c0 or c1 or c2 or c3 or c4):
+            continue
+        ai_c = (c0 == ai_player) + (c1 == ai_player) + (c2 == ai_player) + (c3 == ai_player) + (c4 == ai_player)
+        opp_c = (c0 == opp) + (c1 == opp) + (c2 == opp) + (c3 == opp) + (c4 == opp)
+        if ai_c and opp_c:
+            continue
+        if ai_c:
+            score += WINDOW_AI_SCORES[ai_c]
+        else:
+            score -= WINDOW_OPP_SCORES[opp_c]
+    return score
+
+
+HEURISTICS = {
+    1: evaluate_h1,
+    2: evaluate_h2,
+}
+
+
 def point_score(board, x, y):
     """How valuable is the empty cell (x, y) for EITHER player? Used to sort moves."""
     total = 0
@@ -58,7 +123,9 @@ def point_score(board, x, y):
 
 
 class AI:
-    def __init__(self, difficulty, player=2, use_pruning=True):
+    def __init__(self, difficulty, player=2, use_pruning=True, heuristic=1):
+        if heuristic not in HEURISTICS:
+            raise ValueError(f"Unknown heuristic: {heuristic}")
         s = SETTINGS[difficulty]
         self.depth = s["depth"]
         self.candidates = s["candidates"]
@@ -66,6 +133,8 @@ class AI:
         self.player = player
         self.opponent = 3 - player
         self.use_pruning = use_pruning
+        self.heuristic = heuristic
+        self.evaluate_fn = HEURISTICS[heuristic]
         self.nodes = 0
         self.last_score = None
 
@@ -86,14 +155,14 @@ class AI:
     def minimax(self, board, depth, alpha, beta, maximizing):
         self.nodes += 1
         if depth == 0 or board.is_full():
-            return evaluate(board, self.player)
+            return self.evaluate_fn(board, self.player)
 
         player = self.player if maximizing else self.opponent
         best = -math.inf if maximizing else math.inf
 
         for x, y in self.candidate_moves(board, self.candidates):
             if board.is_win(x, y, player):
-                # Winning sooner (more depth left) is better; losing sooner is worse
+                # Winning sooner is better; losing sooner is worse
                 score = WIN + depth if maximizing else -(WIN + depth)
             else:
                 board.place(x, y, player)
@@ -131,7 +200,9 @@ class AI:
             score = self.minimax(board, self.depth - 1, alpha, math.inf, False)
             board.undo()
             scored.append((score, (x, y)))
-            alpha = max(alpha, score)
+            if self.use_pruning:
+                alpha = max(alpha, score)
 
         scored.sort(reverse=True)
+        self.last_score = scored[0][0]
         return random.choice(scored[:self.pick_from])[1]
