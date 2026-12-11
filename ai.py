@@ -16,7 +16,13 @@ PATTERN_SCORES = {
     (1, 1): 1,
 }
 
-
+# depth = how many moves ahead (plies), candidates = how many moves to try per turn,
+# pick_from = choose randomly among the top N moves (more = weaker, less predictable)
+SETTINGS = {
+    "Easy":   {"depth": 1, "candidates": 8,  "pick_from": 3},
+    "Medium": {"depth": 2, "candidates": 10, "pick_from": 1},
+    "Hard":   {"depth": 4, "candidates": 8,  "pick_from": 1},
+}
 
 
 def pattern_score(count, open_ends):
@@ -76,3 +82,56 @@ class AI:
                         cells.add((nx, ny))
         ordered = sorted(cells, key=lambda c: point_score(board, c[0], c[1]), reverse=True)
         return ordered[:limit]
+
+    def minimax(self, board, depth, alpha, beta, maximizing):
+        self.nodes += 1
+        if depth == 0 or board.is_full():
+            return evaluate(board, self.player)
+
+        player = self.player if maximizing else self.opponent
+        best = -math.inf if maximizing else math.inf
+
+        for x, y in self.candidate_moves(board, self.candidates):
+            if board.is_win(x, y, player):
+                # Winning sooner (more depth left) is better; losing sooner is worse
+                score = WIN + depth if maximizing else -(WIN + depth)
+            else:
+                board.place(x, y, player)
+                score = self.minimax(board, depth - 1, alpha, beta, not maximizing)
+                board.undo()
+
+            if maximizing:
+                best = max(best, score)
+                alpha = max(alpha, best)
+            else:
+                best = min(best, score)
+                beta = min(beta, best)
+            if self.use_pruning and beta <= alpha:  # alpha-beta cutoff
+                break
+        return best
+
+    def find_best_move(self, board):
+        self.nodes = 0
+        self.last_score = None
+        moves = self.candidate_moves(board)
+        if not board.moves:
+            return moves[0]
+
+        # 1) Win right now if possible, 2) otherwise block the opponent's winning move
+        for p in (self.player, self.opponent):
+            for x, y in moves:
+                if board.is_win(x, y, p):
+                    return (x, y)
+
+        # 3) Otherwise search
+        scored = []
+        alpha = -math.inf
+        for x, y in moves[:self.candidates]:
+            board.place(x, y, self.player)
+            score = self.minimax(board, self.depth - 1, alpha, math.inf, False)
+            board.undo()
+            scored.append((score, (x, y)))
+            alpha = max(alpha, score)
+
+        scored.sort(reverse=True)
+        return random.choice(scored[:self.pick_from])[1]
