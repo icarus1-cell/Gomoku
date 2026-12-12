@@ -32,6 +32,12 @@ SETTINGS = {
 }
 
 
+def evaluate_h0(board, ai_player):
+    """Heuristic 0 (baseline, no evaluation): every unfinished position scores 0, so the search
+    only sees wins and losses that happen inside its depth limit."""
+    return 0
+
+
 def pattern_score(count, open_ends):
     if count >= 5:
         return 100000
@@ -107,6 +113,7 @@ def evaluate_h2(board, ai_player):
 
 
 HEURISTICS = {
+    0: evaluate_h0,
     1: evaluate_h1,
     2: evaluate_h2,
 }
@@ -203,6 +210,11 @@ class AI:
             if self.use_pruning:
                 alpha = max(alpha, score)
 
-        scored.sort(reverse=True)
+        if self.heuristic == 0:
+            # H0 gives almost every move the same score, so break ties by candidate order
+            # (best point_score first) instead of by coordinates. The sort is stable.
+            scored.sort(key=lambda item: item[0], reverse=True)
+        else:
+            scored.sort(reverse=True)
         self.last_score = scored[0][0]
         return random.choice(scored[:self.pick_from])[1]

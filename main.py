@@ -6,6 +6,7 @@ from ai import AI
 CANVAS = 600
 MARGIN = 30
 HEURISTIC_CHOICES = {
+    "H0 (No Heuristic)": 0,
     "H1 (Line Patterns)": 1,
     "H2 (5-Cell Window)": 2,
 }
@@ -21,12 +22,14 @@ class App:
         self.difficulty = tk.StringVar(value="Medium")
         self.size = tk.IntVar(value=15)
         self.heuristic = tk.StringVar(value="H1 (Line Patterns)")
+        self.pruning = tk.BooleanVar(value=True)
         tk.Label(top, text="Difficulty:").pack(side="left")
         tk.OptionMenu(top, self.difficulty, "Easy", "Medium", "Hard").pack(side="left")
         tk.Label(top, text="  Board size:").pack(side="left")
         tk.OptionMenu(top, self.size, 9, 13, 15, 19).pack(side="left")
         tk.Label(top, text="  Heuristic:").pack(side="left")
         tk.OptionMenu(top, self.heuristic, *HEURISTIC_CHOICES.keys()).pack(side="left")
+        tk.Checkbutton(top, text="Alpha-Beta", variable=self.pruning).pack(side="left", padx=(10, 0))
         tk.Button(top, text="New Game", command=self.new_game).pack(side="left", padx=10)
 
         self.status = tk.Label(root, font=("Helvetica", 12))
@@ -41,13 +44,16 @@ class App:
         n = self.size.get()
         h = HEURISTIC_CHOICES[self.heuristic.get()]
         self.board = Board(n)
-        self.ai = AI(self.difficulty.get(), heuristic=h)
+        self.ai = AI(self.difficulty.get(), heuristic=h, use_pruning=self.pruning.get())
         self.cell = (CANVAS - 2 * MARGIN) / (n - 1)    # distance between grid lines
         self.game_over = False
         self.human_turn = True
         self.draw_board()
-        self.status.config(text=f"Your turn (Black) | AI using H{h}")
+        self.status.config(text=f"Your turn (Black) | AI using H{h}, Alpha-Beta{self.ab_text()}")
 
+    def ab_text(self):
+        return "ON" if self.ai.use_pruning else "OFF"
+    
     def pos(self, i):
         """Grid index -> pixel position."""
         return MARGIN + i * self.cell
@@ -104,7 +110,7 @@ class App:
         if self.play(x, y, 2):
             self.human_turn = True
             self.status.config(
-                text=f"Your turn (H{self.ai.heuristic}: {self.ai.nodes} nodes, {elapsed:.2f}s)"
+                text=f"Your turn (H{self.ai.heuristic}, AB {self.ab_text()}: "f" {self.ai.nodes} nodes, {elapsed:.2f}s)"
             )
 
 
