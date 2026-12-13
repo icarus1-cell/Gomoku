@@ -1,4 +1,4 @@
 A,B,A wins,B wins,draws,A win rate %,avg moves
-Easy,Medium,0,10,0,0.0,24.9
-Easy,Hard,0,10,0,0.0,20.7
-Medium,Hard,1,9,0,10.0,40.0
+Easy,Medium,1,19,0,5.0,29.1
+Easy,Hard,1,19,0,5.0,20.8
+Medium,Hard,4,16,0,20.0,41.1
