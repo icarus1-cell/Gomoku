@@ -347,7 +347,7 @@ def main():
     ap = argparse.ArgumentParser(description="Gomoku AI experiments")
     ap.add_argument("experiment", choices=["pruning", "heuristics", "levels", "boards", "all"])
     ap.add_argument("--size", type=int, default=15, help="board size for pruning/levels/heuristics (default 15)")
-    ap.add_argument("--games", type=int, default=5, help="games per pair")
+    ap.add_argument("--games", type=int, default=10, help="games per pair")
     ap.add_argument("--positions", type=int, default=8, help="positions for the pruning experiment")
     ap.add_argument("--max-depth", type=int, default=4, help="deepest search in the pruning experiment")
     ap.add_argument("--candidates", type=int, default=8, help="candidate moves per node in the pruning experiment")
