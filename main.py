@@ -55,7 +55,6 @@ class App:
         return "ON" if self.ai.use_pruning else "OFF"
     
     def pos(self, i):
-        """Grid index -> pixel position."""
         return MARGIN + i * self.cell
 
     def draw_board(self):
@@ -75,8 +74,7 @@ class App:
         self.canvas.create_oval(cx - 3, cy - 3, cx + 3, cy + 3, fill="red", outline="", tags="last")
 
     def play(self, x, y, player):
-        """Place a stone, draw it, check for the end. Returns True if the game continues."""
-        won = self.board.is_win(x, y, player)   # check BEFORE placing (see line_info)
+        won = self.board.is_win(x, y, player)   
         self.board.place(x, y, player)
         self.draw_stone(x, y, player)
         if won:

@@ -1,14 +1,3 @@
-"""
-Usage:
-    python benchmark.py pruning            # Minimax with vs without Alpha-Beta (H0, H1 and H2)
-    python benchmark.py heuristics         # H1 vs H2, H0 vs H1, H0 vs H2 (win rates, time)
-    python benchmark.py levels             # Easy / Medium / Hard against each other (win rates)
-    python benchmark.py boards             # time per move on different board sizes (H1 and H2)
-    python benchmark.py all                # pruning, heuristics, levels, and board sizes
-
-H0 = minimax with no evaluation function (every unfinished position scores 0).
-"""
-
 import argparse
 import csv
 import os
