@@ -195,7 +195,10 @@ class AI:
         # H0: pure Minimax. No ordering by value and no candidate limit
         # (sorted only so that results are reproducible).
         if self.heuristic == 0:
-            return sorted(cells)
+            c = board.size // 2
+            return sorted(cells, key=lambda m: (max(abs(m[0] - c), abs(m[1] - c)),
+                                        abs(m[0] - c) + abs(m[1] - c),
+                                        m))
 
         # H2: same order as evaluating the whole board, but only the changed windows
         if self.heuristic == 2:
@@ -255,9 +258,12 @@ class AI:
         alpha = -math.inf
         limit = None if self.heuristic == 0 else self.candidates
         for x, y in moves[:limit]:
-            board.place(x, y, self.player)
-            score = self.minimax(board, self.depth - 1, alpha, math.inf, False)
-            board.undo()
+            if board.is_win(x, y, self.player):
+                score = WIN + self.depth
+            else:
+                board.place(x, y, self.player)
+                score = self.minimax(board, self.depth - 1, alpha, math.inf, False)
+                board.undo()
             scored.append((score, (x, y)))
             if self.use_pruning:
                 alpha = max(alpha, score)
