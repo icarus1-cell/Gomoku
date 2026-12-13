@@ -119,14 +119,45 @@ HEURISTICS = {
 }
 
 
-def point_score(board, x, y):
-    """How valuable is the empty cell (x, y) for EITHER player? Used to sort moves."""
+def h1_move_score(board, x, y):
+    """Move ordering for H1: the H1 patterns that either player would make at (x, y)."""
     total = 0
     for p in (1, 2):
         for dx, dy in DIRECTIONS:
             count, open_ends = board.line_info(x, y, dx, dy, p)
             total += pattern_score(count, open_ends)
     return total
+
+
+def h2_move_delta(board, x, y, player, ai_player):
+    """How much evaluate_h2 changes if `player` plays at (x, y).
+    Only the windows that contain (x, y) can change, so there is no need to rescan the board."""
+    def value(mine, theirs):
+        if mine and theirs:
+            return 0
+        if mine:
+            return WINDOW_AI_SCORES[mine]
+        if theirs:
+            return -WINDOW_OPP_SCORES[theirs]
+        return 0
+
+    grid = board.grid
+    delta = 0
+    for dx, dy in DIRECTIONS:
+        for offset in range(5):                  # position of (x, y) inside the window
+            sx, sy = x - offset * dx, y - offset * dy
+            if not (board.in_board(sx, sy) and board.in_board(sx + 4 * dx, sy + 4 * dy)):
+                continue
+            cells = [grid[sx + i * dx][sy + i * dy] for i in range(5)]
+            mine = cells.count(ai_player)
+            theirs = cells.count(3 - ai_player)
+            before = value(mine, theirs)
+            if player == ai_player:
+                after = value(mine + 1, theirs)
+            else:
+                after = value(mine, theirs + 1)
+            delta += after - before
+    return delta
 
 
 class AI:
@@ -144,11 +175,16 @@ class AI:
         self.evaluate_fn = HEURISTICS[heuristic]
         self.nodes = 0
         self.last_score = None
+        # H0 searches every candidate, so depth 4 is too slow without pruning
+        if heuristic == 0:
+            self.depth = min(self.depth, 3)
 
-    def candidate_moves(self, board, limit=None):
+    def candidate_moves(self, board, limit=None, player=None, maximizing=None):
         """Empty cells within 2 steps of a stone, best-looking first."""
         if not board.moves:
             return [(board.size // 2, board.size // 2)]
+        if player is None:
+            player = self.player
         cells = set()
         for x, y in board.moves:
             for dx in range(-2, 3):
@@ -156,18 +192,31 @@ class AI:
                     nx, ny = x + dx, y + dy
                     if board.in_board(nx, ny) and board.grid[nx][ny] == 0:
                         cells.add((nx, ny))
-        ordered = sorted(cells, key=lambda c: point_score(board, c[0], c[1]), reverse=True)
+        # H0: pure Minimax. No ordering by value and no candidate limit
+        # (sorted only so that results are reproducible).
+        if self.heuristic == 0:
+            return sorted(cells)
+
+        # H2: same order as evaluating the whole board, but only the changed windows
+        if self.heuristic == 2:
+            ordered = sorted(cells, key=lambda c: h2_move_delta(board, c[0], c[1], player, self.player),
+                             reverse=maximizing)
+        # H1: uses only H1's own pattern values
+        else:
+            ordered = sorted(cells, key=lambda c: h1_move_score(board, c[0], c[1]), reverse=True)
         return ordered[:limit]
 
     def minimax(self, board, depth, alpha, beta, maximizing):
         self.nodes += 1
-        if depth == 0 or board.is_full():
+        if board.is_full():
+            return 0                                  # draw
+        if depth == 0:
             return self.evaluate_fn(board, self.player)
 
         player = self.player if maximizing else self.opponent
         best = -math.inf if maximizing else math.inf
 
-        for x, y in self.candidate_moves(board, self.candidates):
+        for x, y in self.candidate_moves(board, self.candidates, player, maximizing):
             if board.is_win(x, y, player):
                 # Winning sooner is better; losing sooner is worse
                 score = WIN + depth if maximizing else -(WIN + depth)
@@ -189,12 +238,14 @@ class AI:
     def find_best_move(self, board):
         self.nodes = 0
         self.last_score = None
-        moves = self.candidate_moves(board)
+        moves = self.candidate_moves(board, player=self.player, maximizing=True)
         if not board.moves:
             return moves[0]
 
         # 1) Win right now if possible, 2) otherwise block the opponent's winning move
-        for p in (self.player, self.opponent):
+        #    (not for H0: pure Minimax must find these by searching)
+        shortcut_players = () if self.heuristic == 0 else (self.player, self.opponent)
+        for p in shortcut_players:
             for x, y in moves:
                 if board.is_win(x, y, p):
                     return (x, y)
@@ -202,7 +253,8 @@ class AI:
         # 3) Otherwise search
         scored = []
         alpha = -math.inf
-        for x, y in moves[:self.candidates]:
+        limit = None if self.heuristic == 0 else self.candidates
+        for x, y in moves[:limit]:
             board.place(x, y, self.player)
             score = self.minimax(board, self.depth - 1, alpha, math.inf, False)
             board.undo()
@@ -210,11 +262,8 @@ class AI:
             if self.use_pruning:
                 alpha = max(alpha, score)
 
-        if self.heuristic == 0:
-            # H0 gives almost every move the same score, so break ties by candidate order
-            # (best point_score first) instead of by coordinates. The sort is stable.
-            scored.sort(key=lambda item: item[0], reverse=True)
-        else:
-            scored.sort(reverse=True)
+        # Sort by score only, so ties keep the search order. With Alpha-Beta a later
+        # move with an equal score may only be a bound, so it must not jump ahead.
+        scored.sort(key=lambda item: item[0], reverse=True)
         self.last_score = scored[0][0]
         return random.choice(scored[:self.pick_from])[1]

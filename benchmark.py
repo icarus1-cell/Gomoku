@@ -116,6 +116,8 @@ def exp_pruning(size, positions, max_depth, candidates):
     rows = []
     for h in HEURISTIC_IDS:
         for depth in range(1, max_depth + 1):
+            if h == 0 and depth > 3:            # H0 has no candidate limit: too slow
+                continue
             n_off = n_on = t_off = t_on = 0.0
             used = matches = 0
             for b in boards:
