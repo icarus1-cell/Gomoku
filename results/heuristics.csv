@@ -1,7 +1,0 @@
-difficulty,matchup,A wins,B wins,draws,B win rate %,A avg time (s),B avg time (s),avg moves
-Medium,H1 vs H2,2,8,0,80.0,0.014,0.014,43.5
-Medium,H0 vs H1,6,3,1,30.0,0.012,0.019,77.3
-Medium,H0 vs H2,1,6,3,60.0,0.012,0.019,99.4
-Hard,H1 vs H2,4,6,0,60.0,0.126,0.16,52.3
-Hard,H0 vs H1,1,7,2,70.0,0.098,0.281,79.7
-Hard,H0 vs H2,2,6,2,60.0,0.099,0.244,90.0
