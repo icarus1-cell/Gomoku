@@ -116,6 +116,8 @@ def exp_pruning(size, positions, max_depth, candidates):
     rows = []
     for h in HEURISTIC_IDS:
         for depth in range(1, max_depth + 1):
+            if h == 0 and depth > 3:            # H0 has no candidate limit: too slow
+                continue
             n_off = n_on = t_off = t_on = 0.0
             used = matches = 0
             for b in boards:
@@ -345,7 +347,7 @@ def main():
     ap = argparse.ArgumentParser(description="Gomoku AI experiments")
     ap.add_argument("experiment", choices=["pruning", "heuristics", "levels", "boards", "all"])
     ap.add_argument("--size", type=int, default=15, help="board size for pruning/levels/heuristics (default 15)")
-    ap.add_argument("--games", type=int, default=5, help="games per pair")
+    ap.add_argument("--games", type=int, default=10, help="games per pair")
     ap.add_argument("--positions", type=int, default=8, help="positions for the pruning experiment")
     ap.add_argument("--max-depth", type=int, default=4, help="deepest search in the pruning experiment")
     ap.add_argument("--candidates", type=int, default=8, help="candidate moves per node in the pruning experiment")
